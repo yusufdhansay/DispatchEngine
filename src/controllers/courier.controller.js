@@ -32,4 +32,13 @@ async function updateLocation(req, res) {
     })
 }
 
-module.exports = { updateLocation }
+async function listCouriers(req, res) {
+    const couriers = await courier.find()
+        .select('courierId location capacityKg available lastLocationAt -_id')
+        .sort({ courierId: 1 })
+        .lean()
+
+    return res.json({ couriers })
+}
+
+module.exports = { listCouriers, updateLocation }

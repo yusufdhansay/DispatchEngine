@@ -73,4 +73,18 @@ async function completeAssignedDelivery(req, res) {
     return res.json({ delivery: result.delivery })
 }
 
-module.exports = { createDelivery, assignPendingDelivery, completeAssignedDelivery }
+async function listDeliveries(req, res) {
+    const deliveries = await delivery.find()
+        .select('pickup weightKg status assignedCourierId createdAt updatedAt')
+        .sort({ createdAt: -1, _id: -1 })
+        .lean()
+
+    return res.json({
+        deliveries: deliveries.map((item) => ({
+            ...item,
+            assignedCourierId: item.assignedCourierId ?? null,
+        })),
+    })
+}
+
+module.exports = { listDeliveries, createDelivery, assignPendingDelivery, completeAssignedDelivery }
