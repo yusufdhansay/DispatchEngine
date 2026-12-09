@@ -1,0 +1,4 @@
+module.exports = {
+    MAX_LOCATION_BATCH_SIZE: 100,
+    SIMULATION_INTERVAL_MS: 4_000,
+}

@@ -48,8 +48,8 @@ npm run simulate
 ```
 
 The simulator uses existing couriers. If the local fleet is empty, run
-`node scripts/seed-couriers.js` before starting it. The simulator sends location
-updates about every five seconds. The dashboard refreshes automatically, and
+`node scripts/seed-couriers.js` before starting it. The simulator sends batches of up to 100 location reports
+on a four-second cycle. The dashboard refreshes automatically, and
 assignment still respects each courier's availability and capacity.
 
 Run `npm run simulate -- B C` to update only couriers B and C. Couriers that stop
@@ -85,3 +85,50 @@ For a cache-off comparison, start the API with
 `DELIVERY_CACHE_ENABLED=false npm start`. The assignment service continues
 to use MongoDB directly in both modes. The temporary `npm run demo` launcher
 also runs without Redis.
+
+## Benchmark the dispatch API
+
+With the local MongoDB replica set running on port 27018 and
+[k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) installed, run this
+from the repo root:
+
+```sh
+node benchmarks/run-fleet.js
+```
+
+The benchmark starts a separate local API on a temporary port, seeds 10,000
+couriers per run, and removes the temporary databases when each run ends.
+It runs three cases against the current assignment code:
+
+| Fleet | Assignment requests offered | Location reports offered |
+| --- | --- | --- |
+| Stationary | 25/sec for 10 seconds | None |
+| Moving | 25/sec for 10 seconds | 25 batches/sec for 15 seconds |
+| Moving, burst | 300/sec for 10 seconds | 25 batches/sec for 15 seconds |
+
+Location traffic starts five seconds before assignment in the moving cases.
+Each batch carries 100 reports, enough to cover the fleet every four seconds.
+The script reports p95 latency for successful assignments, HTTP outcomes,
+dropped k6 iterations, and the lowest number of couriers with reports in the last
+five seconds across samples taken during the run. Dropped iterations are scheduled requests k6 could not start within
+the configured virtual-user budget. The final database check counts committed
+assignments and looks for couriers assigned to multiple deliveries.
+
+### Local benchmark results
+
+This test used one Express instance and a local MongoDB replica set on an
+Apple Silicon Mac. It compared the same assignment request rates before
+and after adding indexed courier lookup and batched location updates.
+
+| Workload | Baseline p95 | After changes p95 | Successful assignments |
+| --- | ---: | ---: | ---: |
+| Stationary, 25 requests/sec | 1,186 ms | 30 ms | 250 |
+| Moving, 25 requests/sec | 3,101 ms | 35 ms | 251 |
+| Moving, 300 requests/sec burst | 2,885 ms | 106 ms | 2,935 |
+
+In the final burst run, all 10,000 couriers had a location report within the
+previous five seconds at every one of nine samples. MongoDB accepted 37,600
+location reports. The database check found zero double-booked couriers,
+and no assignment requests timed out. k6 dropped 66 scheduled assignment
+requests before sending them, so the test does not establish that the API
+sustained the full offered rate of 300 assignment requests per second.

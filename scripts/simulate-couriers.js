@@ -1,6 +1,6 @@
 const { setTimeout: delay } = require('node:timers/promises')
 
-const INTERVAL_MS = 5_000
+const { MAX_LOCATION_BATCH_SIZE, SIMULATION_INTERVAL_MS } = require('../src/config/courier-location')
 const REQUEST_TIMEOUT_MS = 4_000
 const apiUrl = process.env.DISPATCHENGINE_API_URL || 'http://127.0.0.1:3000'
 const requestedIds = new Set(process.argv.slice(2))
@@ -39,26 +39,38 @@ async function simulate() {
         throw new Error('No matching couriers. Check the courier IDs, or seed an empty local database first.')
     }
 
-    console.log(`Simulating ${fleet.map(({ courierId }) => courierId).join(', ')} every 5 seconds. Press Ctrl+C to stop.`)
+    const batchCount = Math.ceil(fleet.length / MAX_LOCATION_BATCH_SIZE)
+    const spacingMs = SIMULATION_INTERVAL_MS / batchCount
+    console.log(`Simulating ${fleet.length} couriers in ${batchCount} batches per four-second cycle. Press Ctrl+C to stop.`)
 
     for (let step = 0; !shutdown.signal.aborted; step++) {
-        const results = await Promise.allSettled(fleet.map(({ courierId, location }, index) =>
-            request(`/api/couriers/${encodeURIComponent(courierId)}/location`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(nextPosition(location, index, step)),
-            })
-        ))
+        const startedAt = performance.now()
+        for (let batch = 0; batch < batchCount && !shutdown.signal.aborted; batch++) {
+            const offset = batch * MAX_LOCATION_BATCH_SIZE
+            const updates = fleet.slice(offset, offset + MAX_LOCATION_BATCH_SIZE)
+                .map(({ courierId, location }, index) => ({
+                    courierId,
+                    ...nextPosition(location, offset + index, step),
+                }))
 
-        if (shutdown.signal.aborted) break
+            try {
+                const result = await request('/api/couriers/locations', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ updates }),
+                })
 
-        results.forEach((result, index) => {
-            if (result.status === 'rejected') {
-                console.error(`Courier ${fleet[index].courierId}: ${result.reason.message}`)
+                if (result.matched !== updates.length) {
+                    console.warn(`Batch ${batch + 1}: matched ${result.matched} of ${updates.length} couriers.`)
+                }
+            } catch (error) {
+                if (!shutdown.signal.aborted) console.error(`Batch ${batch + 1}: ${error.message}`)
             }
-        })
 
-        await delay(INTERVAL_MS, undefined, { signal: shutdown.signal })
+            const nextBatchAt = startedAt + (batch + 1) * spacingMs
+            const remaining = nextBatchAt - performance.now()
+            if (remaining > 0) await delay(remaining, undefined, { signal: shutdown.signal })
+        }
     }
 }
 

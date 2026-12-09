@@ -1,4 +1,5 @@
 const courier = require('../models/courier.model')
+const { MAX_LOCATION_BATCH_SIZE } = require('../config/courier-location')
 
 async function updateLocation(req, res) {
     const { courierId } = req.params
@@ -32,6 +33,48 @@ async function updateLocation(req, res) {
     })
 }
 
+async function updateLocations(req, res) {
+    const { updates } = req.body ?? {}
+
+    if (!Array.isArray(updates) || updates.length === 0 || updates.length > MAX_LOCATION_BATCH_SIZE) {
+        return res.status(400).json({
+            message: `Send between 1 and ${MAX_LOCATION_BATCH_SIZE} courier updates.`,
+        })
+    }
+
+    const courierIds = new Set()
+    const operations = []
+
+    for (const update of updates) {
+        const { courierId, xKm, yKm } = update ?? {}
+
+        if (typeof courierId !== 'string' || !courierId.trim() || courierIds.has(courierId) ||
+            !Number.isFinite(xKm) || !Number.isFinite(yKm)) {
+            return res.status(400).json({
+                message: 'Each update needs a unique courierId and numeric xKm and yKm coordinates.',
+            })
+        }
+
+        courierIds.add(courierId)
+        operations.push({
+            updateOne: {
+                filter: { courierId },
+                update: {
+                    $set: { 'location.xKm': xKm, 'location.yKm': yKm },
+                    $currentDate: { lastLocationAt: true },
+                },
+            },
+        })
+    }
+
+    const result = await courier.collection.bulkWrite(operations, { ordered: false })
+
+    return res.json({
+        received: updates.length,
+        matched: result.matchedCount,
+    })
+}
+
 async function listCouriers(req, res) {
     const couriers = await courier.find()
         .select('courierId location capacityKg available lastLocationAt -_id')
@@ -41,4 +84,4 @@ async function listCouriers(req, res) {
     return res.json({ couriers })
 }
 
-module.exports = { listCouriers, updateLocation }
+module.exports = { listCouriers, updateLocation, updateLocations }
