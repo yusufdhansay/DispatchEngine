@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --color-canvas: #f7f7f4;
+  --color-ink: #252b27;
+  --color-muted: #5d665e;
+  --color-line: #e3e6df;
+  --color-sage: #3b5849;
+  --color-sage-light: #eef2ec;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  @apply min-w-80 bg-canvas font-sans text-ink antialiased;
+}
+
+.fleet-grid {
+  background-image:
+    linear-gradient(to right, #dee5dc 1px, transparent 1px),
+    linear-gradient(to bottom, #dee5dc 1px, transparent 1px);
+  background-size: 10% 25%;
+}
