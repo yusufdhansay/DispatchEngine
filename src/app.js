@@ -1,5 +1,6 @@
 const express = require('express')
 const dispatchRouter = require('./routes/dispatch.routes')
+const courierRouter = require('./routes/courier.routes')
 
 const app = express()
 
@@ -13,5 +14,6 @@ app.get('/health', (req, res) => {
 })
 
 app.use('/api/dispatch', dispatchRouter)
+app.use('/api/couriers', courierRouter)
 
 module.exports = app
