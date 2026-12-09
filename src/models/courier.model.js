@@ -31,4 +31,6 @@ const courierSchema = new mongoose.Schema({
     }
 })
 
+courierSchema.index({ 'location.xKm': 1, 'location.yKm': 1 })
+
 module.exports = mongoose.model('courier', courierSchema)
