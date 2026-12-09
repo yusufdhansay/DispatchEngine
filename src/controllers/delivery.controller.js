@@ -75,7 +75,7 @@ async function completeAssignedDelivery(req, res) {
 
 async function listDeliveries(req, res) {
     const deliveries = await delivery.find()
-        .select('pickup weightKg status assignedCourierId createdAt updatedAt')
+        .select('pickup weightKg status assignedCourierId assignmentDecision createdAt updatedAt')
         .sort({ createdAt: -1, _id: -1 })
         .lean()
 

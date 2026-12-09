@@ -1,7 +1,7 @@
 const mongoose = require('mongoose')
 const courier = require('../models/courier.model')
 const delivery = require('../models/delivery.model')
-const { rankCouriers } = require('./dispatch.service')
+const { recommendAssignment } = require('./dispatch.service')
 
 function assignDelivery(deliveryId) {
     return mongoose.connection.transaction(async (session) => {
@@ -19,23 +19,23 @@ function assignDelivery(deliveryId) {
             return { outcome: 'NOT_PENDING' }
         }
 
-        const availableCouriers = await courier.find({ available: true })
+        const couriers = await courier.find()
             .session(session)
             .lean()
 
-        const rankingInput = availableCouriers.map((candidate) => ({
+        const rankingInput = couriers.map((candidate) => ({
             ...candidate,
             id: candidate.courierId
         }))
 
-        const [best] = rankCouriers(rankingInput, savedDelivery)
+        const decision = recommendAssignment(rankingInput, savedDelivery)
 
-        if (!best) {
+        if (!decision) {
             return { outcome: 'NO_COURIER' }
         }
 
         const reservation = await courier.updateOne(
-            { courierId: best.courierId, available: true },
+            { courierId: decision.courierId, available: true },
             { $set: { available: false } },
             { session }
         )
@@ -45,7 +45,8 @@ function assignDelivery(deliveryId) {
         }
 
         savedDelivery.status = 'ASSIGNED'
-        savedDelivery.assignedCourierId = best.courierId
+        savedDelivery.assignedCourierId = decision.courierId
+        savedDelivery.assignmentDecision = decision
         await savedDelivery.save({ session })
 
         return { outcome: 'ASSIGNED', delivery: savedDelivery }

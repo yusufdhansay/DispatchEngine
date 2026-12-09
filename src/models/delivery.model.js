@@ -1,5 +1,19 @@
 const mongoose = require('mongoose')
 
+const alternativeSchema = new mongoose.Schema({
+    courierId: { type: String, required: true },
+    distanceKm: { type: Number, required: true },
+    reasons: { type: [String], required: true },
+}, { _id: false })
+
+const assignmentDecisionSchema = new mongoose.Schema({
+    courierId: { type: String, required: true },
+    distanceKm: { type: Number, required: true },
+    capacityKg: { type: Number, required: true },
+    locationAgeSeconds: { type: Number, required: true },
+    closerAlternatives: [alternativeSchema],
+}, { _id: false })
+
 const deliverySchema = new mongoose.Schema({
     pickup: {
         xKm: {
@@ -28,7 +42,8 @@ const deliverySchema = new mongoose.Schema({
     assignedCourierId: {
         type: String,
         default: null
-    }
+    },
+    assignmentDecision: { type: assignmentDecisionSchema },
 }, {
     timestamps: true
 })

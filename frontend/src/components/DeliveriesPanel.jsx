@@ -1,6 +1,7 @@
 import { Package, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { assignDelivery, completeDelivery, createDelivery } from '../api/dispatch.js'
+import AssignmentDetails from './AssignmentDetails.jsx'
 import CreateDeliveryForm from './CreateDeliveryForm.jsx'
 
 const statusStyle = {
@@ -93,7 +94,7 @@ export default function DeliveriesPanel({ deliveries, loading, onDeliveryChanged
 
       {visible.length ? (
         <ul className="divide-y divide-line px-5 sm:px-6">
-          {visible.map(({ _id, weightKg, pickup, status, assignedCourierId, createdAt }) => (
+          {visible.map(({ _id, weightKg, pickup, status, assignedCourierId, assignmentDecision, createdAt }) => (
             <li key={_id} className="py-3.5">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold" title={_id}>Delivery #{_id.slice(-6).toUpperCase()}</p>
@@ -120,6 +121,7 @@ export default function DeliveriesPanel({ deliveries, loading, onDeliveryChanged
                   </button>
                 )}
               </div>
+              {assignmentDecision && <AssignmentDetails decision={assignmentDecision} />}
             </li>
           ))}
         </ul>
