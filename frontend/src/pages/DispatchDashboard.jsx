@@ -50,6 +50,10 @@ export default function DispatchDashboard() {
     return () => clearInterval(timer)
   }, [])
 
+  function refreshOverview() {
+    setRequest((previous) => previous + 1)
+  }
+
   const { couriers, deliveries, loadedAt, error } = snapshot
   const loading = request !== snapshot.request
   const ready = couriers.filter((courier) =>
@@ -84,7 +88,7 @@ export default function DispatchDashboard() {
                 Updated {syncTime.format(loadedAt)}
               </span>
             )}
-            <button type="button" disabled={loading} onClick={() => setRequest(request + 1)}
+            <button type="button" disabled={loading} onClick={refreshOverview}
               className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-medium shadow-sm hover:bg-sage-light focus-visible:outline-2 focus-visible:outline-sage disabled:opacity-60">
               <RefreshCw size={15} className={loading ? 'motion-safe:animate-spin' : ''} aria-hidden="true" />
               {loading ? 'Refreshing…' : 'Refresh'}
@@ -107,7 +111,7 @@ export default function DispatchDashboard() {
 
         <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1.15fr_1fr]" aria-busy={loading}>
           <FleetPanel couriers={couriers} now={now} loading={loading} />
-          <DeliveriesPanel deliveries={deliveries} loading={loading} />
+          <DeliveriesPanel deliveries={deliveries} loading={loading} onDeliveryChanged={refreshOverview} />
         </div>
       </main>
     </div>
