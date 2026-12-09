@@ -10,8 +10,10 @@ async function start() {
     await courier.init()
     startRedis()
 
-    app.listen(3000, () => {
-        console.log('DispatchEngine running on port 3000')
+    const port = Number(process.env.PORT || 3000)
+
+    app.listen(port, '0.0.0.0', () => {
+        console.log(`DispatchEngine running on port ${port}`)
     })
 }
 
