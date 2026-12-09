@@ -132,3 +132,50 @@ location reports. The database check found zero double-booked couriers,
 and no assignment requests timed out. k6 dropped 66 scheduled assignment
 requests before sending them, so the test does not establish that the API
 sustained the full offered rate of 300 assignment requests per second.
+
+## Run behind Nginx
+
+From the repo root with Docker Desktop running:
+
+```sh
+docker compose -f compose.balanced.yaml up --build --wait --scale api=2
+curl -i http://127.0.0.1:8080/health
+```
+
+Nginx listens on port 8080 and distributes requests between two Express
+replicas. The `X-Upstream` response header identifies which replica answered.
+Both replicas share one MongoDB replica set and one Redis cache. This Compose
+project has its own database volume and uses port 27019 for local MongoDB
+access, so it can run alongside the regular development stack.
+
+To view this stack from the dashboard, start Vite from `frontend/` with
+`DISPATCHENGINE_API_URL=http://127.0.0.1:8080 npm run dev`.
+Stop the balanced stack with `docker compose -f compose.balanced.yaml down`.
+
+### Compare one replica with two
+
+With k6 installed, run `node benchmarks/run-balanced.js` from the repo root.
+The script starts disposable stacks on temporary local ports and runs the same
+10,000-courier burst through Nginx once per configuration. It checks request
+distribution and compares assignment latency, successful requests, dropped
+requests, and double-bookings. Each configuration gets fresh benchmark data.
+
+### Local load balancing results
+
+Both configurations ran behind Nginx and shared one MongoDB replica set and
+one Redis instance per run. The workload offered 300 dispatch requests/sec
+for 10 seconds while 10,000 simulated couriers reported positions.
+
+| Express replicas | Successful assignments | Assignment p95 | Dropped requests |
+| ---: | ---: | ---: | ---: |
+| 1 | 3,000 | 62.5 ms | 0 |
+| 2 | 3,001 | 83.2 ms | 0 |
+
+Nginx split 20 health requests evenly across the two replicas. In a separate
+race, two requests reached different replicas and competed for one eligible
+courier. One returned 200 and the other returned 409. Neither benchmark run
+had a failed assignment or a double-booked courier. All 10,000 couriers had a
+report from the previous five seconds at every freshness sample.
+
+These are single runs on a local machine. Both configurations sustained the
+offered rate, and the second replica did not improve p95 in this comparison.

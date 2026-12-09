@@ -96,19 +96,21 @@ async function runLoad(options, port, idsFile) {
     }
 }
 
-async function measure(options, idsFile) {
-    const database = 'dispatch_fleet_check_' + randomUUID().replaceAll('-', '')
-    const uri = `mongodb://127.0.0.1:27018/${database}?replicaSet=rs0&directConnection=true`
+async function measure(options, idsFile, target) {
+    const database = target?.database ?? 'dispatch_fleet_check_' + randomUUID().replaceAll('-', '')
+    const uri = target?.uri ?? `mongodb://127.0.0.1:27018/${database}?replicaSet=rs0&directConnection=true`
     let server
 
     try {
         await mongoose.connect(uri, { serverSelectionTimeoutMS: 5_000 })
         const { ids, seededAt } = await seed(options.rate)
         await writeFile(idsFile, JSON.stringify(ids))
-        server = app.listen(0, '127.0.0.1')
-        await once(server, 'listening')
+        if (!target) {
+            server = app.listen(0, '127.0.0.1')
+            await once(server, 'listening')
+        }
 
-        const results = await runLoad(options, server.address().port, idsFile)
+        const results = await runLoad(options, target?.port ?? server.address().port, idsFile)
         const measuredAt = new Date()
         const [assignmentStats] = await delivery.aggregate([
             { $match: { status: 'ASSIGNED' } },
@@ -134,7 +136,7 @@ async function measure(options, idsFile) {
     } finally {
         if (server?.listening) await new Promise((resolve) => server.close(resolve))
         try {
-            if (mongoose.connection.name === database) await mongoose.connection.dropDatabase()
+            if (!target && mongoose.connection.name === database) await mongoose.connection.dropDatabase()
         } finally {
             await mongoose.disconnect()
         }
@@ -153,7 +155,21 @@ async function run() {
     }
 }
 
-run().catch((error) => {
-    console.error('Fleet benchmark failed:', error.message)
-    process.exitCode = 1
-})
+async function benchmarkBurst(target) {
+    const directory = await mkdtemp(join(tmpdir(), 'dispatch-balanced-'))
+
+    try {
+        return await measure(cases[2], join(directory, 'delivery-ids.json'), target)
+    } finally {
+        await rm(directory, { recursive: true, force: true })
+    }
+}
+
+if (require.main === module) {
+    run().catch((error) => {
+        console.error('Fleet benchmark failed:', error.message)
+        process.exitCode = 1
+    })
+}
+
+module.exports = { benchmarkBurst }
