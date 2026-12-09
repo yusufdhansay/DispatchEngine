@@ -1,7 +1,7 @@
-const { getDemoCouriers } = require('../data/demo-couriers')
+const courier = require('../models/courier.model')
 const { rankCouriers } = require('../services/dispatch.service')
 
-function getRecommendations(req, res) {
+async function getRecommendations(req, res) {
     const { pickup, weightKg } = req.body ?? {}
 
     if (
@@ -15,8 +15,13 @@ function getRecommendations(req, res) {
         })
     }
 
-    const now = Date.now()
-    const candidates = rankCouriers(getDemoCouriers(now), { pickup, weightKg }, now)
+    const couriers = await courier.find().lean()
+    const rankingInput = couriers.map(({ courierId, ...courier }) => ({
+        ...courier,
+        id: courierId
+    }))
+
+    const candidates = rankCouriers(rankingInput, { pickup, weightKg })
 
     return res.json({
         recommended: candidates[0] ?? null,
