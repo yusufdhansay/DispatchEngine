@@ -22,7 +22,7 @@ const deliverySchema = new mongoose.Schema({
     status: {
         type: String,
         required: true,
-        enum: ['PENDING', 'ASSIGNED'],
+        enum: ['PENDING', 'ASSIGNED', 'COMPLETED'],
         default: 'PENDING'
     },
     assignedCourierId: {

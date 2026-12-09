@@ -7,12 +7,16 @@ function assignDelivery(deliveryId) {
     return mongoose.connection.transaction(async (session) => {
         const savedDelivery = await delivery.findById(deliveryId).session(session)
 
-        if(!savedDelivery) {
+        if (!savedDelivery) {
             return { outcome: 'NOT_FOUND' }
         }
 
-        if ( savedDelivery.status == 'ASSIGNED' ) {
-            return { outcome: 'ASSIGNED', deliver: savedDelivery }
+        if (savedDelivery.status === 'ASSIGNED') {
+            return { outcome: 'ASSIGNED', delivery: savedDelivery }
+        }
+
+        if (savedDelivery.status !== 'PENDING') {
+            return { outcome: 'NOT_PENDING' }
         }
 
         const availableCouriers = await courier.find({ available: true })
@@ -26,7 +30,7 @@ function assignDelivery(deliveryId) {
 
         const [best] = rankCouriers(rankingInput, savedDelivery)
 
-        if(!best) {
+        if (!best) {
             return { outcome: 'NO_COURIER' }
         }
 
@@ -36,16 +40,49 @@ function assignDelivery(deliveryId) {
             { session }
         )
 
-        if(reservation.modifiedCount != 1) {
+        if (reservation.modifiedCount !== 1) {
             return { outcome: 'NO_COURIER' }
         }
 
         savedDelivery.status = 'ASSIGNED'
-        savedDelivery.assignedCourierId = best.courierId,
+        savedDelivery.assignedCourierId = best.courierId
         await savedDelivery.save({ session })
 
-        return { outcome: 'ASSIGNED', delivery: 'savedDelivery' }
+        return { outcome: 'ASSIGNED', delivery: savedDelivery }
     })
 }
 
-module.exports = { assignDelivery }
+function completeDelivery(deliveryId) {
+    return mongoose.connection.transaction(async (session) => {
+        const savedDelivery = await delivery.findById(deliveryId).session(session)
+
+        if (!savedDelivery) {
+            return { outcome: 'NOT_FOUND' }
+        }
+
+        if (savedDelivery.status === 'COMPLETED') {
+            return { outcome: 'COMPLETED', delivery: savedDelivery }
+        }
+
+        if (savedDelivery.status !== 'ASSIGNED' || !savedDelivery.assignedCourierId) {
+            return { outcome: 'NOT_ASSIGNED' }
+        }
+
+        const release = await courier.updateOne(
+            { courierId: savedDelivery.assignedCourierId, available: false },
+            { $set: { available: true } },
+            { session }
+        )
+
+        if (release.modifiedCount !== 1) {
+            return { outcome: 'COURIER_NOT_RESERVED' }
+        }
+
+        savedDelivery.status = 'COMPLETED'
+        await savedDelivery.save({ session })
+
+        return { outcome: 'COMPLETED', delivery: savedDelivery }
+    })
+}
+
+module.exports = { assignDelivery, completeDelivery }
