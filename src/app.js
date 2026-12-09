@@ -1,4 +1,5 @@
 const express = require('express')
+const dispatchRouter = require('./routes/dispatch.routes')
 
 const app = express()
 
@@ -10,5 +11,7 @@ app.get('/health', (req, res) => {
         service: 'DispatchEngine'
     })
 })
+
+app.use('/api/dispatch', dispatchRouter)
 
 module.exports = app
