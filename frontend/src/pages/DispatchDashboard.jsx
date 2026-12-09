@@ -4,6 +4,7 @@ import { loadOverview } from '../api/dispatch.js'
 import DeliveriesPanel from '../components/DeliveriesPanel.jsx'
 import FleetPanel, { isLocationFresh } from '../components/FleetPanel.jsx'
 
+const POLL_INTERVAL_MS = 5_000
 const syncTime = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 
 function Metric({ label, value, detail, icon: Icon }) {
@@ -29,20 +30,36 @@ export default function DispatchDashboard() {
   useEffect(() => {
     const controller = new AbortController()
 
-    loadOverview(controller.signal)
-      .then(([couriers, deliveries]) => {
-        if (controller.signal.aborted) return
+    let nextPoll
+
+    async function refreshSnapshot() {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)])
+
+      try {
+        const [couriers, deliveries] = await loadOverview(signal)
+        if (signal.aborted) return
+
         const loadedAt = Date.now()
         setNow(loadedAt)
         setSnapshot({ couriers, deliveries, loadedAt, request, error: '' })
-      })
-      .catch((error) => {
+      } catch (error) {
         if (!controller.signal.aborted) {
-          setSnapshot((previous) => ({ ...previous, request, error: error.message }))
+          const message = signal.aborted ? 'The API took too long to respond.' : error.message
+          setSnapshot((previous) => ({ ...previous, request, error: message }))
         }
-      })
+      } finally {
+        if (!controller.signal.aborted) {
+          nextPoll = setTimeout(refreshSnapshot, POLL_INTERVAL_MS)
+        }
+      }
+    }
 
-    return () => controller.abort()
+    refreshSnapshot()
+
+    return () => {
+      controller.abort()
+      clearTimeout(nextPoll)
+    }
   }, [request])
 
   useEffect(() => {
@@ -84,7 +101,7 @@ export default function DispatchDashboard() {
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {loadedAt && (
-              <span className="text-xs tabular-nums text-muted" aria-live="polite">
+              <span className="text-xs tabular-nums text-muted">
                 Updated {syncTime.format(loadedAt)}
               </span>
             )}
